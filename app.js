@@ -1,4 +1,3 @@
-
 (() => {
   "use strict";
 
@@ -14,19 +13,23 @@
     MAX_RANDOM_PAGE: 160,        // Top ~8,000 quan sát được vote cao nhất toàn cầu
     SEEN_STORAGE_KEY: "natura_archive_seen_taxa_v1",
     ISSUE_STORAGE_KEY: "natura_archive_issue_count_v1",
+    LANG_STORAGE_KEY: "natura_archive_preferred_lang_v1",
   };
 
   // =========================================================
   // TRẠNG THÁI ỨNG DỤNG
   // =========================================================
+  const savedLang = localStorage.getItem(CONFIG.LANG_STORAGE_KEY);
   const state = {
     seenTaxa: new Set(JSON.parse(localStorage.getItem(CONFIG.SEEN_STORAGE_KEY) || "[]")),
     issueCount: Number(localStorage.getItem(CONFIG.ISSUE_STORAGE_KEY) || "0"),
+    preferredLang: savedLang === "vi" ? "vi" : "en", // Mặc định ưu tiên tiếng Anh
     candidatePool: [],
     currentSpecies: null,
     nextSpeciesPromise: null,
     currentPhotoIndex: 0,
     activeBg: "a",
+    isTransitioningPhoto: false,
     isPaused: false,
     isPureView: false,
     speciesElapsedMs: 0,
@@ -40,13 +43,13 @@
   // =========================================================
   const dom = {
     bootScreen: document.getElementById("boot-screen"),
+    bootTitle: document.getElementById("boot-title"),
     stage: document.getElementById("stage"),
     bgA: document.getElementById("bg-a"),
     bgB: document.getElementById("bg-b"),
     issueNumber: document.getElementById("issue-number"),
     speciesCard: document.getElementById("species-card"),
     taxonGroup: document.getElementById("taxon-group"),
-    photoResolution: document.getElementById("photo-resolution"),
     statusSep: document.getElementById("status-sep"),
     conservationBadge: document.getElementById("conservation-badge"),
     speciesCommon: document.getElementById("species-common"),
@@ -59,6 +62,8 @@
     galleryDots: document.getElementById("gallery-dots"),
     photoCredit: document.getElementById("photo-credit"),
     speciesProgress: document.getElementById("species-progress"),
+    langEn: document.getElementById("lang-en"),
+    langVi: document.getElementById("lang-vi"),
     btnPause: document.getElementById("btn-pause"),
     pauseLabel: document.getElementById("pause-label"),
     btnNext: document.getElementById("btn-next"),
@@ -81,7 +86,7 @@
     return (
       dim.width >= CONFIG.MIN_WIDTH &&
       dim.height >= CONFIG.MIN_HEIGHT &&
-      dim.width > dim.height * 1.15 // Đảm bảo khung hình ngang chuẩn màn hình
+      dim.width > dim.height * 1.15
     );
   }
 
@@ -94,17 +99,24 @@
     return copy;
   }
 
-  function preloadImage(url) {
+  // Tải trước và giải mã ảnh trên GPU trước khi hiển thị để chuyển cảnh không giật
+  function preloadAndDecodeImage(url) {
     return new Promise((resolve, reject) => {
       const img = new Image();
       img.decoding = "async";
-      img.onload = () => {
-        // Kiểm tra lại độ phân giải thực tế sau khi tải
-        if (img.naturalWidth >= 1600 && img.naturalWidth > img.naturalHeight) {
-          resolve({ url, width: img.naturalWidth, height: img.naturalHeight });
-        } else {
+      img.onload = async () => {
+        if (img.naturalWidth < 1600 || img.naturalWidth <= img.naturalHeight) {
           reject(new Error("Image below wallpaper quality threshold"));
+          return;
         }
+        try {
+          if (typeof img.decode === "function") {
+            await img.decode();
+          }
+        } catch {
+          // Bỏ qua nếu trình duyệt không hỗ trợ decode cho định dạng đặc biệt
+        }
+        resolve({ url, width: img.naturalWidth, height: img.naturalHeight });
       };
       img.onerror = () => reject(new Error("Failed to load image"));
       img.src = url;
@@ -113,7 +125,6 @@
 
   function markTaxonSeen(taxonId) {
     state.seenTaxa.add(taxonId);
-    // Nếu xem quá 4,000 loài thì tự xoay vòng để không đầy localStorage
     if (state.seenTaxa.size > 4000) {
       const arr = Array.from(state.seenTaxa).slice(-1000);
       state.seenTaxa = new Set(arr);
@@ -124,14 +135,12 @@
   // =========================================================
   // GIAO TIẾP API: iNATURALIST & WIKIPEDIA
   // =========================================================
-
-  // Lấy một đợt 50 quan sát có ảnh đẹp được bình chọn cao từ trang ngẫu nhiên
   async function refillCandidatePool() {
     const randomPage = Math.floor(Math.random() * CONFIG.MAX_RANDOM_PAGE) + 1;
     const url =
       `https://api.inaturalist.org/v1/observations` +
       `?quality_grade=research&photos=true&rank=species` +
-      `&order_by=votes&per_page=50&page=${randomPage}`;
+      `&order_by=votes&per_page=50&page=${randomPage}&locale=${state.preferredLang}`;
 
     const res = await fetch(url);
     if (!res.ok) throw new Error(`iNaturalist pool error: ${res.status}`);
@@ -149,16 +158,12 @@
       if (hdPhotos.length === 0) continue;
 
       batchTaxonIds.add(taxon.id);
-      validCandidates.push({
-        taxon,
-        seedObs: obs,
-      });
+      validCandidates.push({ taxon, seedObs: obs });
     }
 
     state.candidatePool.push(...shuffleArray(validCandidates));
   }
 
-  // Lấy nhiều góc chụp Full HD+ khác nhau cho 1 loài cụ thể
   async function fetchSpeciesHdGallery(taxonId, seedObs) {
     const photosMap = new Map();
 
@@ -200,8 +205,7 @@
     return Array.from(photosMap.values()).slice(0, CONFIG.MAX_PHOTOS_PER_SPECIES);
   }
 
-  // Lấy đoạn tóm tắt chuẩn biên tập từ Wikipedia (ưu tiên tiếng Việt, fallback tiếng Anh)
-  async function fetchWikipediaSummary(scientificName, wikipediaUrl) {
+  async function fetchWikipediaSummary(scientificName, wikipediaUrl, langPref) {
     const tryWiki = async (lang, title) => {
       if (!title) return null;
       const endpoint = `https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`;
@@ -217,27 +221,37 @@
       };
     };
 
-    // 1. Thử tiếng Việt bằng tên khoa học
-    const viResult = await tryWiki("vi", scientificName);
-    if (viResult) return viResult;
+    const primaryLang = langPref === "vi" ? "vi" : "en";
+    const secondaryLang = primaryLang === "en" ? "vi" : "en";
 
-    // 2. Thử tiếng Anh bằng tên khoa học hoặc slug từ iNaturalist
-    let enSlug = scientificName;
+    let wikiSlugFromUrl = null;
     if (wikipediaUrl && wikipediaUrl.includes("/wiki/")) {
-      enSlug = decodeURIComponent(wikipediaUrl.split("/wiki/").pop());
+      wikiSlugFromUrl = decodeURIComponent(wikipediaUrl.split("/wiki/").pop());
     }
-    const enResult = await tryWiki("en", enSlug);
-    if (enResult) return enResult;
+
+    // 1. Thử ngôn ngữ ưu tiên
+    const primaryHit =
+      (await tryWiki(primaryLang, scientificName)) ||
+      (primaryLang === "en" && wikiSlugFromUrl ? await tryWiki("en", wikiSlugFromUrl) : null);
+    if (primaryHit) return primaryHit;
+
+    // 2. Fallback sang ngôn ngữ phụ
+    const secondaryHit =
+      (await tryWiki(secondaryLang, scientificName)) ||
+      (secondaryLang === "en" && wikiSlugFromUrl ? await tryWiki("en", wikiSlugFromUrl) : null);
+    if (secondaryHit) return secondaryHit;
 
     return {
-      extract: `${scientificName} là một loài sinh vật được ghi nhận đạt chuẩn nghiên cứu (Research Grade) trong hệ sinh thái đa dạng sinh học toàn cầu trên iNaturalist.`,
+      extract:
+        primaryLang === "en"
+          ? `${scientificName} is a research-grade species recorded within global biodiversity observations on iNaturalist.`
+          : `${scientificName} là một loài sinh vật được ghi nhận đạt chuẩn nghiên cứu (Research Grade) trong hệ sinh thái đa dạng sinh học toàn cầu trên iNaturalist.`,
       title: scientificName,
       url: `https://www.inaturalist.org/taxa/${encodeURIComponent(scientificName)}`,
-      lang: "vi",
+      lang: primaryLang,
     };
   }
 
-  // Đóng gói trọn vẹn 1 loài (đã preload ảnh đầu tiên sẵn sàng hiển thị tức thì)
   async function buildNextSpecies() {
     for (let attempt = 0; attempt < 8; attempt++) {
       try {
@@ -250,26 +264,31 @@
         const { taxon, seedObs } = candidate;
         const [gallery, wiki] = await Promise.all([
           fetchSpeciesHdGallery(taxon.id, seedObs),
-          fetchWikipediaSummary(taxon.name, taxon.wikipedia_url),
+          fetchWikipediaSummary(taxon.name, taxon.wikipedia_url, state.preferredLang),
         ]);
 
         if (gallery.length === 0) continue;
 
-        // Xác thực & tải trước ảnh đầu tiên để chuyển cảnh không bị giật
-        const verifiedFirst = await preloadImage(gallery[0].url);
+        const verifiedFirst = await preloadAndDecodeImage(gallery[0].url);
         gallery[0].width = verifiedFirst.width;
         gallery[0].height = verifiedFirst.height;
 
         markTaxonSeen(taxon.id);
 
+        const commonName =
+          (wiki.lang === state.preferredLang &&
+          wiki.title &&
+          wiki.title.toLowerCase() !== taxon.name.toLowerCase()
+            ? wiki.title
+            : taxon.preferred_common_name) || taxon.name;
+
         return {
           id: taxon.id,
-          commonName:
-            (wiki.lang === "vi" && wiki.title && wiki.title.toLowerCase() !== taxon.name.toLowerCase()
-              ? wiki.title
-              : taxon.preferred_common_name) || taxon.name,
+          wikipediaUrl: taxon.wikipedia_url,
+          fallbackCommonName: taxon.preferred_common_name,
+          commonName,
           scientificName: taxon.name,
-          group: formatTaxonGroup(taxon.iconic_taxon_name),
+          group: formatTaxonGroup(taxon.iconic_taxon_name, state.preferredLang),
           conservationStatus: taxon.conservation_status?.status_name || null,
           summary: wiki.extract,
           wikiUrl: wiki.url,
@@ -279,11 +298,23 @@
         console.warn("Retrying species build:", err.message);
       }
     }
-    throw new Error("Không thể tải dữ liệu sinh vật. Vui lòng kiểm tra kết nối mạng.");
+    throw new Error("Unable to fetch species data.");
   }
 
-  function formatTaxonGroup(iconic) {
-    const map = {
+  function formatTaxonGroup(iconic, lang) {
+    const mapEn = {
+      Aves: "AVES · BIRDS",
+      Mammalia: "MAMMALIA · MAMMALS",
+      Reptilia: "REPTILIA · REPTILES",
+      Amphibia: "AMPHIBIA · AMPHIBIANS",
+      Actinopterygii: "PISCES · MARINE LIFE",
+      Insecta: "INSECTA · INSECTS",
+      Arachnida: "ARACHNIDA · ARACHNIDS",
+      Mollusca: "MOLLUSCA · MOLLUSCS",
+      Plantae: "PLANTAE · FLORA",
+      Fungi: "FUNGI · FUNGI",
+    };
+    const mapVi = {
       Aves: "AVES · CHIM",
       Mammalia: "MAMMALIA · THÚ",
       Reptilia: "REPTILIA · BÒ SÁT",
@@ -295,30 +326,78 @@
       Plantae: "PLANTAE · THỰC VẬT",
       Fungi: "FUNGI · NẤM",
     };
-    return map[iconic] || (iconic ? iconic.toUpperCase() : "BIODIVERSITY");
+    const dict = lang === "vi" ? mapVi : mapEn;
+    return dict[iconic] || (iconic ? iconic.toUpperCase() : "BIODIVERSITY");
   }
 
   // =========================================================
-  // RENDER GIAO DIỆN & CHUYỂN CẢNH TẠP CHÍ
+  // RENDER GIAO DIỆN & CHUYỂN CẢNH MƯỢT
   // =========================================================
   function crossfadeBackground(photo) {
     const incoming = state.activeBg === "a" ? dom.bgB : dom.bgA;
     const outgoing = state.activeBg === "a" ? dom.bgA : dom.bgB;
 
-    // Reset animation Ken Burns cho lớp mới
+    // Gán src mới trước rồi chờ 1 frame để ảnh cũ mờ dần và ảnh mới hiện rõ dần
     incoming.classList.remove("active");
-    incoming.style.backgroundImage = `url("${photo.url}")`;
-    void incoming.offsetWidth; // Force reflow
-    incoming.classList.add("active");
+    incoming.style.opacity = "0";
+    incoming.src = photo.url;
 
-    outgoing.classList.remove("active");
+    requestAnimationFrame(() => {
+      void incoming.offsetWidth;
+      incoming.classList.add("active");
+      incoming.style.opacity = "1";
+      outgoing.classList.remove("active");
+      outgoing.style.opacity = "0";
+    });
+
     state.activeBg = state.activeBg === "a" ? "b" : "a";
 
-    // Cập nhật thông số độ phân giải & credit ảnh
-    dom.photoResolution.textContent = `${photo.width} × ${photo.height}`;
     dom.photoCredit.textContent = `© ${photo.attribution}`;
     if (photo.location) {
       dom.obsLocation.textContent = photo.location;
+    }
+  }
+
+  function applyStaticUiLanguage() {
+    document.documentElement.lang = state.preferredLang;
+    dom.langEn.classList.toggle("active", state.preferredLang === "en");
+    dom.langVi.classList.toggle("active", state.preferredLang === "vi");
+
+    if (state.preferredLang === "en") {
+      dom.wikiLink.textContent = "Read species dossier ↗";
+    } else {
+      dom.wikiLink.textContent = "Đọc hồ sơ loài ↗";
+    }
+  }
+
+  async function setPreferredLanguage(lang) {
+    if (lang !== "en" && lang !== "vi") return;
+    if (state.preferredLang === lang) return;
+
+    state.preferredLang = lang;
+    localStorage.setItem(CONFIG.LANG_STORAGE_KEY, lang);
+    applyStaticUiLanguage();
+
+    // Làm mới dữ liệu hàng chờ theo ngôn ngữ ưu tiên mới
+    state.candidatePool = [];
+    state.nextSpeciesPromise = buildNextSpecies();
+
+    // Cập nhật ngay thông tin của sinh vật đang hiển thị
+    if (state.currentSpecies) {
+      const cur = state.currentSpecies;
+      const wiki = await fetchWikipediaSummary(cur.scientificName, cur.wikipediaUrl, lang);
+      cur.commonName =
+        (wiki.lang === lang &&
+        wiki.title &&
+        wiki.title.toLowerCase() !== cur.scientificName.toLowerCase()
+          ? wiki.title
+          : cur.fallbackCommonName) || cur.scientificName;
+      cur.summary = wiki.extract;
+      cur.wikiUrl = wiki.url;
+
+      dom.speciesCommon.textContent = cur.commonName;
+      dom.speciesSummary.textContent = cur.summary;
+      dom.wikiLink.href = cur.wikiUrl;
     }
   }
 
@@ -327,7 +406,7 @@
     species.gallery.forEach((photo, idx) => {
       const btn = document.createElement("button");
       btn.className = `gallery-dot ${idx === state.currentPhotoIndex ? "active" : ""}`;
-      btn.setAttribute("aria-label", `Ảnh ${idx + 1}`);
+      btn.setAttribute("aria-label", `Plate ${idx + 1}`);
       btn.addEventListener("click", () => switchPhoto(idx));
       dom.galleryDots.appendChild(btn);
     });
@@ -345,13 +424,14 @@
 
   async function switchPhoto(index) {
     const species = state.currentSpecies;
-    if (!species || species.gallery.length <= 1) return;
+    if (!species || species.gallery.length <= 1 || state.isTransitioningPhoto) return;
 
     const targetIndex = (index + species.gallery.length) % species.gallery.length;
     const photo = species.gallery[targetIndex];
+    state.isTransitioningPhoto = true;
 
     try {
-      const verified = await preloadImage(photo.url);
+      const verified = await preloadAndDecodeImage(photo.url);
       photo.width = verified.width;
       photo.height = verified.height;
       state.currentPhotoIndex = targetIndex;
@@ -359,11 +439,12 @@
       crossfadeBackground(photo);
       updatePhotoCounter(species);
     } catch {
-      // Nếu 1 ảnh phụ bị lỗi mạng thì tự bỏ qua sang ảnh kế tiếp
       species.gallery.splice(targetIndex, 1);
       if (species.gallery.length > 0) {
         renderGalleryDots(species);
       }
+    } finally {
+      state.isTransitioningPhoto = false;
     }
   }
 
@@ -375,7 +456,6 @@
     state.issueCount += 1;
     localStorage.setItem(CONFIG.ISSUE_STORAGE_KEY, String(state.issueCount));
 
-    // Hiệu ứng chuyển chữ mềm mại kiểu trang tạp chí
     dom.speciesCard.classList.add("transitioning");
 
     setTimeout(() => {
@@ -385,7 +465,8 @@
       dom.speciesScientific.textContent = species.scientificName;
       dom.speciesSummary.textContent = species.summary;
       dom.wikiLink.href = species.wikiUrl;
-      dom.obsLocation.textContent = species.gallery[0].location || "Hệ sinh thái tự nhiên";
+      dom.obsLocation.textContent =
+        species.gallery[0].location || (state.preferredLang === "vi" ? "Hệ sinh thái tự nhiên" : "Natural Habitat");
 
       if (species.conservationStatus) {
         dom.conservationBadge.textContent = species.conservationStatus;
@@ -398,12 +479,12 @@
 
       renderGalleryDots(species);
       dom.speciesCard.classList.remove("transitioning");
-    }, 320);
+    }, 260);
 
     crossfadeBackground(species.gallery[0]);
 
-    // Âm thầm tải trước các ảnh phụ của loài hiện tại
-    species.gallery.slice(1).forEach((p) => preloadImage(p.url).catch(() => {}));
+    // Preload & decode sẵn các ảnh phụ để chuyển ảnh mượt tuyệt đối
+    species.gallery.slice(1).forEach((p) => preloadAndDecodeImage(p.url).catch(() => {}));
 
     // Bắt đầu tải ngầm sinh vật tiếp theo ngay lập tức
     state.nextSpeciesPromise = buildNextSpecies();
@@ -436,7 +517,6 @@
         state.speciesElapsedMs += delta;
         state.photoElapsedMs += delta;
 
-        // Cập nhật đồng hồ đếm ngược & thanh progress đáy màn hình
         const remainingMs = Math.max(0, CONFIG.SPECIES_DURATION_MS - state.speciesElapsedMs);
         const secs = Math.ceil(remainingMs / 1000);
         const mm = String(Math.floor(secs / 60)).padStart(2, "0");
@@ -444,13 +524,10 @@
         dom.countdownClock.textContent = `${mm}:${ss}`;
         dom.speciesProgress.style.width = `${(state.speciesElapsedMs / CONFIG.SPECIES_DURATION_MS) * 100}%`;
 
-        // Đổi sang sinh vật mới mỗi 60 giây
         if (state.speciesElapsedMs >= CONFIG.SPECIES_DURATION_MS) {
           state.speciesElapsedMs = 0;
           advanceToNextSpecies();
-        }
-        // Đổi góc ảnh của chính sinh vật đó mỗi 12 giây
-        else if (
+        } else if (
           state.currentSpecies.gallery.length > 1 &&
           state.photoElapsedMs >= CONFIG.PHOTO_DURATION_MS
         ) {
@@ -499,6 +576,8 @@
   }
 
   function bindEvents() {
+    dom.langEn.addEventListener("click", () => setPreferredLanguage("en"));
+    dom.langVi.addEventListener("click", () => setPreferredLanguage("vi"));
     dom.btnPause.addEventListener("click", togglePause);
     dom.btnNext.addEventListener("click", advanceToNextSpecies);
     dom.btnHide.addEventListener("click", togglePureView);
@@ -527,6 +606,7 @@
   // KHỞI CHẠY
   // =========================================================
   async function init() {
+    applyStaticUiLanguage();
     bindEvents();
     try {
       const firstSpecies = await buildNextSpecies();
@@ -534,8 +614,10 @@
       dom.bootScreen.classList.add("hidden");
       startClockLoop();
     } catch (err) {
-      dom.bootScreen.querySelector(".boot-title").textContent =
-        "Không kết nối được tới máy chủ ảnh thiên nhiên. Hãy tải lại trang.";
+      dom.bootTitle.textContent =
+        state.preferredLang === "en"
+          ? "Unable to reach nature photography archive. Please reload."
+          : "Không kết nối được tới máy chủ ảnh thiên nhiên. Hãy tải lại trang.";
       console.error(err);
     }
   }

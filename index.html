@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NATURA ARCHIVE — Living Editorial Wallpaper</title>
 
-  <!-- Editorial Typography (Hỗ trợ đầy đủ tiếng Việt) -->
+  <!-- Editorial Typography (Hỗ trợ đầy đủ tiếng Việt & tiếng Anh) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -19,18 +19,19 @@
   <div id="boot-screen" class="boot-screen">
     <div class="boot-inner">
       <div class="boot-kicker">NATURA ARCHIVE</div>
-      <div class="boot-title">Đang tuyển chọn ấn phẩm thiên nhiên…</div>
+      <div class="boot-title" id="boot-title">Curating natural history plates…</div>
       <div class="boot-bar"><span id="boot-progress"></span></div>
     </div>
   </div>
 
-  <!-- Khung nền 2 lớp để Crossfade & Ken Burns mượt mà -->
+  <!-- Khung nền 2 lớp <img> tăng tốc GPU để Crossfade & Ken Burns mượt mà -->
   <main class="stage" id="stage">
-    <div class="bg-layer" id="bg-a"></div>
-    <div class="bg-layer" id="bg-b"></div>
+    <div class="bg-frame">
+      <img class="bg-layer" id="bg-a" alt="" decoding="async" />
+      <img class="bg-layer" id="bg-b" alt="" decoding="async" />
+    </div>
 
-    <!-- Lớp phủ tối ưu độ tương phản chữ kiểu tạp chí & hạt phim nhẹ -->
-    <div class="scrim-vignette"></div>
+    <!-- Hạt phim cực nhẹ tạo cảm giác giấy tạp chí in cao cấp -->
     <div class="film-grain"></div>
 
     <!-- Lớp giao diện tạp chí (có thể ẩn hoàn toàn bằng phím H) -->
@@ -44,6 +45,10 @@
         </div>
 
         <nav class="controls" aria-label="Điều khiển trình chiếu">
+          <div class="lang-switch" role="group" aria-label="Preferred language">
+            <button id="lang-en" class="lang-btn active" data-lang="en" title="Prefer English">EN</button>
+            <button id="lang-vi" class="lang-btn" data-lang="vi" title="Ưu tiên tiếng Việt">VI</button>
+          </div>
           <button id="btn-pause" class="ctrl-btn" title="Tạm dừng / Tiếp tục (Space)">
             <span class="dot-live" id="dot-live"></span>
             <span id="pause-label">LIVE</span>
@@ -62,12 +67,10 @@
 
       <!-- Nội dung chính góc dưới -->
       <section class="editorial-footer">
-        <!-- Cột trái: Thông tin bài viết tạp chí -->
+        <!-- Cột trái: Thông tin bài viết tạp chí (chỉ làm mờ cục bộ quanh văn bản) -->
         <article class="species-card" id="species-card">
           <div class="meta-kicker">
             <span id="taxon-group" class="kicker-tag">WILDLIFE</span>
-            <span class="meta-sep">•</span>
-            <span id="photo-resolution">FULL HD</span>
             <span class="meta-sep" id="status-sep" hidden>•</span>
             <span id="conservation-badge" class="conservation-badge" hidden></span>
           </div>
@@ -81,10 +84,10 @@
 
           <div class="article-links">
             <a id="wiki-link" href="#" target="_blank" rel="noopener noreferrer" class="text-link">
-              Đọc hồ sơ loài ↗
+              Read species dossier ↗
             </a>
             <span class="meta-sep">•</span>
-            <span id="obs-location" class="obs-location">Trái Đất</span>
+            <span id="obs-location" class="obs-location">Earth</span>
           </div>
         </article>
 
