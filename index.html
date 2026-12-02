@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NATURA ARCHIVE — Living Editorial Wallpaper</title>
+
+  <!-- Editorial Typography (Hỗ trợ đầy đủ tiếng Việt) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Plus+Jakarta+Sans:wght@300;400;500;600&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Màn hình khởi động lần đầu -->
+  <div id="boot-screen" class="boot-screen">
+    <div class="boot-inner">
+      <div class="boot-kicker">NATURA ARCHIVE</div>
+      <div class="boot-title">Đang tuyển chọn ấn phẩm thiên nhiên…</div>
+      <div class="boot-bar"><span id="boot-progress"></span></div>
+    </div>
+  </div>
+
+  <!-- Khung nền 2 lớp để Crossfade & Ken Burns mượt mà -->
+  <main class="stage" id="stage">
+    <div class="bg-layer" id="bg-a"></div>
+    <div class="bg-layer" id="bg-b"></div>
+
+    <!-- Lớp phủ tối ưu độ tương phản chữ kiểu tạp chí & hạt phim nhẹ -->
+    <div class="scrim-vignette"></div>
+    <div class="film-grain"></div>
+
+    <!-- Lớp giao diện tạp chí (có thể ẩn hoàn toàn bằng phím H) -->
+    <div class="editorial-ui" id="editorial-ui">
+      <!-- Header / Masthead -->
+      <header class="masthead">
+        <div class="brand">
+          <span class="brand-name">NATURA ARCHIVE</span>
+          <span class="brand-divider"></span>
+          <span class="brand-issue" id="issue-number">ISSUE NO. 001</span>
+        </div>
+
+        <nav class="controls" aria-label="Điều khiển trình chiếu">
+          <button id="btn-pause" class="ctrl-btn" title="Tạm dừng / Tiếp tục (Space)">
+            <span class="dot-live" id="dot-live"></span>
+            <span id="pause-label">LIVE</span>
+          </button>
+          <button id="btn-next" class="ctrl-btn" title="Sinh vật tiếp theo (→)">
+            NEXT SPECIES
+          </button>
+          <button id="btn-hide" class="ctrl-btn" title="Chế độ ngắm ảnh thuần (H)">
+            PURE VIEW
+          </button>
+          <button id="btn-fullscreen" class="ctrl-btn" title="Toàn màn hình (F)">
+            FULLSCREEN
+          </button>
+        </nav>
+      </header>
+
+      <!-- Nội dung chính góc dưới -->
+      <section class="editorial-footer">
+        <!-- Cột trái: Thông tin bài viết tạp chí -->
+        <article class="species-card" id="species-card">
+          <div class="meta-kicker">
+            <span id="taxon-group" class="kicker-tag">WILDLIFE</span>
+            <span class="meta-sep">•</span>
+            <span id="photo-resolution">FULL HD</span>
+            <span class="meta-sep" id="status-sep" hidden>•</span>
+            <span id="conservation-badge" class="conservation-badge" hidden></span>
+          </div>
+
+          <h1 class="species-common" id="species-common">—</h1>
+          <h2 class="species-scientific" id="species-scientific">—</h2>
+
+          <div class="editorial-rule"></div>
+
+          <p class="species-summary" id="species-summary"></p>
+
+          <div class="article-links">
+            <a id="wiki-link" href="#" target="_blank" rel="noopener noreferrer" class="text-link">
+              Đọc hồ sơ loài ↗
+            </a>
+            <span class="meta-sep">•</span>
+            <span id="obs-location" class="obs-location">Trái Đất</span>
+          </div>
+        </article>
+
+        <!-- Cột phải: Bộ ảnh của loài + đồng hồ đếm ngược 60s -->
+        <aside class="folio-panel">
+          <div class="timer-block">
+            <span class="timer-label">NEXT EDITION IN</span>
+            <span class="timer-value" id="countdown-clock">01:00</span>
+          </div>
+
+          <div class="gallery-controls">
+            <div class="gallery-header">
+              <span class="gallery-label">PLATES</span>
+              <span class="gallery-counter" id="photo-counter">01 / 01</span>
+            </div>
+            <div class="gallery-dots" id="gallery-dots"></div>
+          </div>
+
+          <div class="photo-credit" id="photo-credit">Photography via iNaturalist</div>
+        </aside>
+      </section>
+    </div>
+
+    <!-- Nút nhỏ hiện ra ở góc khi đang bật Pure View -->
+    <button id="btn-restore-ui" class="restore-ui-btn" title="Hiện lại giao diện (H)">
+      SHOW EDITORIAL UI
+    </button>
+
+    <!-- Thanh tiến trình 60 giây siêu mảnh ở cạnh đáy -->
+    <div class="progress-track">
+      <div class="progress-fill" id="species-progress"></div>
+    </div>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
