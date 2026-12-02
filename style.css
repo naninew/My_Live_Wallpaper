@@ -185,11 +185,11 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  border-bottom: 1px solid var(--hairline);
+  /*border-bottom: 1px solid var(--hairline);*/
   padding: 6px 10px 16px;
   margin: -6px -10px 0;
   border-radius: 4px;
-  background: radial-gradient(ellipse at 50% 50%, rgba(8, 9, 10, 0.34) 0%, rgba(8, 9, 10, 0) 80%);
+  /*background: radial-gradient(ellipse at 50% 50%, rgba(8, 9, 10, 0.34) 0%, rgba(8, 9, 10, 0) 80%);*/
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.65);
 }
 

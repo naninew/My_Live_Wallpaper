@@ -6,10 +6,10 @@
   // =========================================================
   const CONFIG = {
     SPECIES_DURATION_MS: 60_000, // 60 giây đổi 1 sinh vật mới
-    PHOTO_DURATION_MS: 12_000,   // 12 giây đổi góc ảnh khác của cùng sinh vật
+    PHOTO_DURATION_MS: 5_000,   // 5 giây đổi góc ảnh khác của cùng sinh vật
     MIN_WIDTH: 1920,             // Chuẩn tối thiểu Full HD
     MIN_HEIGHT: 1080,
-    MAX_PHOTOS_PER_SPECIES: 6,
+    MAX_PHOTOS_PER_SPECIES: 12,
     MAX_RANDOM_PAGE: 160,        // Top ~8,000 quan sát được vote cao nhất toàn cầu
     SEEN_STORAGE_KEY: "natura_archive_seen_taxa_v1",
     ISSUE_STORAGE_KEY: "natura_archive_issue_count_v1",
@@ -506,7 +506,7 @@
   }
 
   // =========================================================
-  // VÒNG LẶP THỜI GIAN CHÍNH (60s LOÀI / 12s ẢNH)
+  // VÒNG LẶP THỜI GIAN CHÍNH (60s LOÀI / 5s ẢNH)
   // =========================================================
   function startClockLoop() {
     const tick = (now) => {
